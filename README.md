@@ -59,6 +59,35 @@ How a fresh run differs from the report:
 The report's arithmetic graphs are public at
 [wharrison2/gnn-interp-error-graphs](https://huggingface.co/datasets/wharrison2/gnn-interp-error-graphs).
 
+## The GNN
+
+An attribution graph explains one token the model wrote. Its nodes are the input tokens, the transcoder features
+active at each layer and position, error nodes (what the transcoders fail to reconstruct), and the top output logits.
+Each edge carries the signed direct effect of its source node on its target node. The question in both studies is
+whether the *structure* of this computation shows a step is wrong (or motivated), beyond what the output
+probabilities or the residual stream show.
+
+1. **Graph to PyG `Data`** (`graph_data.graph_to_data`). Prune to the nodes and edges that matter most for the
+   output, then keep the edges as directed `edge_index` with signed `edge_weight`. Each node gets a type, a layer and
+   a position, plus a few raw features for its type:
+   - feature nodes: activation, influence on the output, and the feature's decoder direction projected onto 8 PCA
+     components (fit per fold, so no test information leaks);
+   - error nodes: influence and error norm;
+   - token nodes: influence and a coarse class (digit, operator, other);
+   - logit nodes: their rank.
+
+   Token identity is never a feature, so the GNN cannot read the operands off the input.
+2. **Model** (`models.GraphClassifier`). A type-specific linear encoder adds embeddings for type, layer and
+   position. Then come 2 `GraphConv` layers that sum incoming messages weighted by the signed attribution, followed
+   by a readout. The readout concatenates the final state of the logit node of the token the graph explains, the
+   mean over nodes and the max over nodes, then applies a LayerNorm and a linear head that outputs one logit.
+3. **Training** (`train.gnn_fit_predict`). AdamW with class-weighted binary cross-entropy, edge dropout, and early
+   stopping on a problem-grouped validation split. Every model, GNN or baseline, is a `FitPredict` run on the same
+   problem-grouped folds (`train.grouped_cv`), so no problem appears in both training and test data.
+4. **Ablations** (`graph_data.ablate`, `study.ABLATED`). They test what each part contributes: shuffled edges,
+   DeepSets (no message passing), no decoder PCA or random directions, no logit nodes, no influence feature, no
+   position, and a virtual node.
+
 ## Pipeline
 
 **Arithmetic errors** (`scripts/run_arithmetic.sh`)

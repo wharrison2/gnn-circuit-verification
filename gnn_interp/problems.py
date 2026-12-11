@@ -26,6 +26,7 @@ SHOT_EXPRESSIONS = ("(3 + 4) * 2", "12 - 5 * 2 + 1")
 
 @dataclass(frozen=True)
 class Problem:
+    """An arithmetic problem: ``expression`` evaluates to ``value``; ``prompt`` is the few-shot prompt for it."""
     problem_id: str
     expression: str
     value: int
@@ -35,6 +36,7 @@ class Problem:
 
 @dataclass(frozen=True)
 class StepGrade:
+    """One line of a reply. ``local_ok``: follows from the previous line; ``global_ok``: equals the answer."""
     step_idx: int
     line: str
     value: int | None  # None if the line doesn't parse

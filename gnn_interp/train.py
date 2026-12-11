@@ -27,6 +27,7 @@ FitPredict = Callable[[np.ndarray, np.ndarray, int], np.ndarray]
 
 @dataclass
 class TrainConfig:
+    """Optimizer (AdamW) and early-stopping settings shared by every GNN fit."""
     lr: float = 1e-3
     weight_decay: float = 1e-4
     batch_size: int = 32
@@ -112,6 +113,7 @@ def gnn_fit_predict(data_list, model_kwargs: dict, cfg: TrainConfig = TrainConfi
     y = np.array([d.y.item() for d in data_list])
 
     def fit_predict(train_idx, test_idx, seed):
+        """Fit one GNN on ``train_idx`` (seeded) and return P(label 1) for ``test_idx``."""
         torch.manual_seed(seed)
         if val_frac:
             split = StratifiedGroupKFold(round(1 / val_frac), shuffle=True, random_state=seed)
@@ -146,6 +148,7 @@ def ensemble(fit_predict: FitPredict, k: int) -> FitPredict:
         return fit_predict
 
     def ensembled(train_idx, test_idx, seed):
+        """The mean prediction of ``k`` fits with seeds ``seed * k + j``."""
         log = getattr(fit_predict, "log", [])
         start = len(log)
         p = np.mean([fit_predict(train_idx, test_idx, seed * k + j) for j in range(k)], 0)

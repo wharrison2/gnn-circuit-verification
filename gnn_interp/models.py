@@ -24,6 +24,7 @@ class NodeEncoder(nn.Module):
     """Type-specific linear projection of raw features plus type, layer and position embeddings."""
 
     def __init__(self, type_dims: list[int], hidden: int, n_model_layers: int, max_pos: int):
+        """``type_dims``: raw input width per node type; ``n_model_layers``, ``max_pos``: embedding table sizes."""
         super().__init__()
         self.dims = type_dims  # raw input width per node type (``graph_data.type_dims``)
         self.proj = nn.ModuleList(nn.Linear(d, hidden) for d in type_dims)
@@ -32,6 +33,7 @@ class NodeEncoder(nn.Module):
         self.pos_emb = nn.Embedding(max_pos, hidden)  # token position counted back from the last token
 
     def forward(self, data) -> torch.Tensor:
+        """(num_nodes, hidden) initial node states for a (batched) PyG ``Data``."""
         h = data.x.new_zeros(data.num_nodes, self.type_emb.embedding_dim)
         for t, (lin, d) in enumerate(zip(self.proj, self.dims)):
             m = data.node_type == t
@@ -41,6 +43,7 @@ class NodeEncoder(nn.Module):
 
 
 def _make_conv(kind: str, h: int) -> nn.Module:
+    """One message-passing layer of width ``h`` (``kind`` in ``CONVS``)."""
     if kind == "graphconv":
         return GraphConv(h, h, aggr="add")
     if kind == "deepsets":
@@ -61,6 +64,17 @@ class GraphClassifier(nn.Module):
     def __init__(self, type_dims: list[int], conv: str = "graphconv", hidden: int = 32, n_conv: int = 2,
                  dropout: float = 0.2, edge_dropout: float = 0.1, readout: str = "all",
                  n_model_layers: int = 26, max_pos: int = 64, virtual_node: bool = False):
+        """
+        Args:
+            type_dims: raw input width per node type (``graph_data.type_dims``).
+            conv: "graphconv" (the main model) or "deepsets" (no message passing).
+            hidden: width of every node state.
+            n_conv: number of message-passing layers (2: a feature's state sees its sources' sources).
+            dropout: node-state dropout after each layer; edge_dropout: fraction of edges dropped per training step.
+            readout: "all" (first-incorrect-token logit node + mean + max) or "pool" (mean + max).
+            n_model_layers, max_pos: sizes of the layer and position embedding tables (Gemma 2 2B: 26 layers).
+            virtual_node: add a graph-level state (ablation).
+        """
         super().__init__()
         assert conv in CONVS and readout in READOUTS, (conv, readout)
         assert not (virtual_node and n_conv < 2), "a virtual node needs n_conv >= 2 to pass anything on"
@@ -77,9 +91,11 @@ class GraphClassifier(nn.Module):
         self.head = nn.Sequential(nn.LayerNorm(out), nn.Linear(out, 1))
 
     def _conv(self, conv, h, ei, w):
+        """Apply one layer: DeepSets ignores the edges."""
         return conv(h) if self.kind == "deepsets" else conv(h, ei, w)  # GraphConv: signed, weighted sum over in-edges
 
     def forward(self, data) -> torch.Tensor:
+        """One logit per graph in the batch: encode nodes, pass messages along attribution edges, read out."""
         h = self.encoder(data)
         ei, w = data.edge_index.long(), data.edge_weight  # bundles keep int32 indices (``hint_graphs.unpack``)
         if self.training and self.edge_dropout > 0:  # edge dropout (Rong et al. 2020), training only

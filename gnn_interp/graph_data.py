@@ -199,6 +199,7 @@ class DecoderPCA:
         self.n_fit = 0  # number of decoder vectors the fit used
 
     def fit(self, data_list, fetch, n_sample: int = 20000, seed: int = 0) -> "DecoderPCA":
+        """Fit on up to ``n_sample`` distinct features of ``data_list``; ``fetch(layer, ids)`` returns decoder rows."""
         rng = np.random.default_rng(seed)
         keys = _unique_keys(data_list)
         keys = keys[rng.choice(len(keys), min(n_sample, len(keys)), replace=False)]
@@ -247,6 +248,7 @@ class FeatureNormalizer:
     """Per-node-type z-scoring of the ``CONTINUOUS`` columns, fit on training graphs only."""
 
     def fit(self, data_list) -> "FeatureNormalizer":
+        """Mean and standard deviation of each continuous column over the training graphs' nodes of each type."""
         x, t = torch.cat([d.x for d in data_list]), torch.cat([d.node_type for d in data_list])
         self.stats = {}
         for typ, cols in CONTINUOUS.items():
