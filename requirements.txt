@@ -1,0 +1,10 @@
+# Versions the report's runs used (the test suite passes with them).
+torch  # unpinned: install the build for your CUDA version (the runs used 2.9.1+cu129)
+torch_geometric==2.8.1
+scikit-learn==1.9.1
+networkx==3.7
+matplotlib==3.10.6  # gnn_interp.figures
+numpy==2.5.4
+transformers==4.57.3
+pytest==9.2.0
+circuit-tracer @ git+https://github.com/safety-research/circuit-tracer.git@255d989e93be1299d53d67b59e9fd76a0e274b14  # tested (0.5.3); bump deliberately
